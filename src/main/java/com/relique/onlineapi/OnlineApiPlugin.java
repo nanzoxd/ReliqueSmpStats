@@ -22,6 +22,8 @@ public class OnlineApiPlugin extends JavaPlugin {
     private BukkitTask autosaveTask;
     private HealthManager health;
     private RecipesService recipes;
+    private HttpServer localServer;      // private 127.0.0.1 copy of the API, used by WebsiteSync
+    private WebsiteSync sync;
     private com.relique.onlineapi.dialog.RankedLookup rankedLookup; // null when ranked.enabled is false
 
     /** RankedSMPX rank cache, or null when ranked.enabled is false. */
@@ -64,6 +66,8 @@ public class OnlineApiPlugin extends JavaPlugin {
 
         startHttpServer();
         recipes.start();
+        sync = new WebsiteSync(this);
+        startSync();
         scheduleAutosave();
     }
 
@@ -84,6 +88,7 @@ public class OnlineApiPlugin extends JavaPlugin {
         stopHttpServer();
         startHttpServer();
         recipes.start();
+        startSync();
         scheduleAutosave();
     }
 
@@ -100,10 +105,44 @@ public class OnlineApiPlugin extends JavaPlugin {
     }
 
     private void stopHttpServer() {
+        if (sync != null) sync.stop();
+        if (localServer != null) {
+            localServer.stop(0);
+            localServer = null;
+        }
         if (server != null) {
             server.stop(0);
             server = null;
         }
+    }
+
+    /** Starts the private loopback API and the website sync (config: website-sync). */
+    private void startSync() {
+        if (sync == null) return;
+        if (!getConfig().getBoolean("website-sync.enabled", true)
+                || getConfig().getString("website-sync.url", "").isBlank()) { sync.start(0, ""); return; }
+        String apiKey = getConfig().getString("api-key", "");
+        try {
+            localServer = HttpServer.create(new InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+            registerContexts(localServer, apiKey);
+            localServer.setExecutor(null);
+            localServer.start();
+            sync.start(localServer.getAddress().getPort(), apiKey);
+        } catch (IOException e) {
+            getLogger().severe("Website sync could not start its private API: " + e.getMessage());
+        }
+    }
+
+    private boolean registerContexts(HttpServer s, String apiKey) {
+        s.createContext("/api/online", new OnlineHandler(apiKey));
+        s.createContext("/api/stats", new StatsHttpHandler(statsManager, apiKey, rankedLookup));
+        s.createContext("/api/events", new EventsHttpHandler(statsManager, apiKey));
+        s.createContext("/api/teams", new TeamsHttpHandler(statsManager, apiKey));
+        s.createContext("/api/health", new HealthHttpHandler(health, apiKey));
+        s.createContext("/api/recipes", new RecipesHttpHandler(recipes, apiKey));
+        boolean ranked = getConfig().getBoolean("ranked.enabled", true);
+        if (ranked) s.createContext("/api/ranked", new RankedHttpHandler(this, apiKey));
+        return ranked;
     }
 
     private void startHttpServer() {
@@ -112,14 +151,7 @@ public class OnlineApiPlugin extends JavaPlugin {
 
         try {
             server = HttpServer.create(new InetSocketAddress(port), 0);
-            server.createContext("/api/online", new OnlineHandler(apiKey));
-            server.createContext("/api/stats", new StatsHttpHandler(statsManager, apiKey, rankedLookup));
-            server.createContext("/api/events", new EventsHttpHandler(statsManager, apiKey));
-            server.createContext("/api/teams", new TeamsHttpHandler(statsManager, apiKey));
-            server.createContext("/api/health", new HealthHttpHandler(health, apiKey));
-            server.createContext("/api/recipes", new RecipesHttpHandler(recipes, apiKey));
-            boolean ranked = getConfig().getBoolean("ranked.enabled", true);
-            if (ranked) server.createContext("/api/ranked", new RankedHttpHandler(this, apiKey));
+            boolean ranked = registerContexts(server, apiKey);
             server.setExecutor(null); // small endpoints, default executor is plenty
             server.start();
             getLogger().info("API listening on port " + port
