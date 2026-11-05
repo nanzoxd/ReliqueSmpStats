@@ -1,7 +1,8 @@
 # Port the mini HTTP API listens on. Make sure this port is open/forwarded
-# on your host, and NOT the same as your Minecraft server port (25533).
-# 25551 = the secondary allocation on LordCloud; the website proxies /relique/* to it (vercel.json).
-port: 25551
+# on your host, and NOT the same as your Minecraft server port.
+# 8766 = the allocation on helixcloud (ancientsmp.helixcloud.online:8766).
+# The website (Vercel) proxies /relique/* to http://ancientsmp.helixcloud.online:8766
+port: 8766
 
 # Optional. If set, requests must include header:  X-Api-Key: <this value>
 # Leave blank to allow open access (fine if the port is only reachable
@@ -81,3 +82,19 @@ ranked:
   cache-seconds: 10
   # /api/ranked marks a ranked player as inactive after this many hours offline.
   inactive-after-hours: 48
+
+# ---------------------------------------------------------------------------------------------
+# WEBSITE LINK (easiest way to connect the website - no open port or proxy needed).
+# The plugin SENDS its live data to a free Upstash Redis database; the website reads it from there.
+# Create the database in Vercel: Project -> Storage -> Create -> Upstash (Redis), connect it to the site,
+# then copy the two values below from that database page (REST API section):
+#   url   = UPSTASH_REDIS_REST_URL   (or KV_REST_API_URL)
+#   token = UPSTASH_REDIS_REST_TOKEN (or KV_REST_API_TOKEN)
+# Then run /reliqueapi reload. The console says "Website sync: connected" when it works.
+# ---------------------------------------------------------------------------------------------
+website-sync:
+  enabled: true
+  url: ""
+  token: ""
+  # How often live data (players online, stats) is sent. Health graphs are sent less often.
+  interval-seconds: 30
