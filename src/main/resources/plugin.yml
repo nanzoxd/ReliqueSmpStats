@@ -13,7 +13,7 @@ commands:
     permission: reliqueapi.reset
   leaderboard:
     description: Open the Elo leaderboard
-    usage: /leaderboard [elo|playtime|kills|blocks|search]
+    usage: /leaderboard
     aliases: [lb, elotop]
     permission: reliqueapi.leaderboard
   pvpprofile:
