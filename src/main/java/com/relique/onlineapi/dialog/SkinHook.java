@@ -68,4 +68,33 @@ final class SkinHook {
             return null;
         }
     }
+
+    /**
+     * {value, signature} of a skin saved in SkinsRestorer under this name (made with
+     * {@code /sr createcustom <name> <url>}), or null when it does not exist. SkinsRestorer
+     * uploads custom skins through MineSkin, so the result is SIGNED and always renders.
+     * Found by method shape, since the storage API differs a little between SkinsRestorer versions.
+     */
+    @SuppressWarnings("unchecked")
+    static String[] customSkin(String skinName) {
+        if (skinName == null || !present()) return null;
+        try {
+            Object api = get.invoke(null);
+            Object skinStorage = api.getClass().getMethod("getSkinStorage").invoke(api);
+            Object prop = null;
+            for (Method m : skinStorage.getClass().getMethods()) {
+                if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == String.class
+                        && m.getName().equals("getCustomSkinData")) {
+                    Object r = m.invoke(skinStorage, skinName);
+                    if (r instanceof Optional<?> o && o.isPresent()) { prop = o.get(); break; }
+                }
+            }
+            if (prop == null) return null;
+            String value = (String) propValue.invoke(prop);
+            String signature = (String) propSignature.invoke(prop);
+            return value == null || value.isEmpty() ? null : new String[]{value, signature};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 }

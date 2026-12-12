@@ -184,9 +184,28 @@ final class Ui {
             co = Component.class.getMethod("object", oc);
             ok = phc != null;
             try {
+                // Adventure names these differently across versions, so find them by shape, not name.
                 Class<?> prop = Class.forName("net.kyori.adventure.text.object.PlayerHeadObjectContents$ProfileProperty");
-                pn = prop.getMethod("profileProperty", String.class, String.class, String.class);
-                bp = builder.getMethod("profileProperty", prop);
+                for (Method m : prop.getMethods()) {
+                    if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 3
+                            && m.getReturnType() == prop && m.getParameterTypes()[0] == String.class
+                            && m.getParameterTypes()[1] == String.class && m.getParameterTypes()[2] == String.class) {
+                        pn = m; break;
+                    }
+                }
+                if (pn == null) {
+                    for (Method m : phc.getMethods()) { // some versions keep the factory on PlayerHeadObjectContents
+                        if (java.lang.reflect.Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 3
+                                && m.getReturnType() == prop && m.getParameterTypes()[0] == String.class) { pn = m; break; }
+                    }
+                }
+                for (Method m : builder.getMethods()) {
+                    if (m.getParameterCount() == 1 && m.getParameterTypes()[0] == prop) { bp = m; break; }
+                }
+                if (pn == null || bp == null) {
+                    Bukkit.getLogger().warning("[ReliqueStats] Skin property API not found (factory=" + pn + ", builder=" + bp + ")");
+                    pn = null; bp = null;
+                }
             } catch (Throwable t) {
                 Bukkit.getLogger().warning("[ReliqueStats] Skin property for heads unavailable on this server: " + t);
             }
@@ -253,6 +272,20 @@ final class Ui {
         }
     }
 
+    /** Head built straight from a textures value (+ optional signature). Empty component if unsupported. */
+    static Component headFromTextures(UUID id, String name, String value, String signature) {
+        if (!INLINE_HEADS || B_PROP == null || value == null) return Component.empty();
+        try {
+            Object builder = PLAYER_HEAD.invoke(null);
+            B_NAME.invoke(builder, name);
+            B_ID.invoke(builder, id);
+            B_PROP.invoke(builder, PROP_NEW.invoke(null, "textures", value, signature));
+            return (Component) COMPONENT_OBJECT.invoke(null, B_BUILD.invoke(builder));
+        } catch (Throwable t) {
+            return Component.empty();
+        }
+    }
+
     private static volatile boolean warned;
 
     // ------------------------------------------------------------ rank icons
@@ -269,16 +302,67 @@ final class Ui {
             }
         }
         rankIcons = m;
+        headStyle = "heads".equalsIgnoreCase(cfg.getString("rank-icons.style", "heads"));
+        srIcons = cfg.getBoolean("rank-icons.skinsrestorer", true);
+        srPrefix = cfg.getString("rank-icons.skinsrestorer-prefix", "rank_");
+        srCache.clear();
+        warnedIcons.clear();
     }
 
-    /** Icon for a rank name ("Combat Novice" or "Novice"); empty when none is configured. */
+    /** Fallback glyph colours per rank, used when a rank has no usable texture (blank or malformed URL). */
+    private static final java.util.Map<String, Integer> RANK_FALLBACK = java.util.Map.of(
+            "Rookie", 0x969696, "Novice", 0xFF621A, "Cadet", 0x65AC2C, "Specialist", 0x29A195,
+            "Ace", 0x78A7BB, "Master", 0x8B7AA0, "Grandmaster", 0xA33B3F);
+
+    private static final java.util.regex.Pattern TEXTURE_URL =
+            java.util.regex.Pattern.compile("https?://textures\\.minecraft\\.net/texture/[0-9a-fA-F]{64}");
+    /** Default look: vanilla item sprites, no setup. Set rank-icons.style: heads to use skins instead. */
+    private static final java.util.Map<String, String> RANK_ITEM = java.util.Map.of(
+            "Rookie", "wooden_sword", "Novice", "stone_sword", "Cadet", "iron_sword",
+            "Specialist", "golden_sword", "Ace", "diamond_sword", "Master", "netherite_sword",
+            "Grandmaster", "nether_star");
+    private static volatile boolean headStyle = true;
+    private static final String[] NO_SKIN = new String[0];
+    private static final java.util.Map<String, String[]> srCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile boolean srIcons = true;
+    private static volatile String srPrefix = "rank_";
+    private static final java.util.Set<String> warnedIcons = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Icon for a rank name ("Combat Novice" or "Novice"). Falls back to a coloured diamond if the texture is unusable. */
     static Component rankIcon(String rank) {
         if (rank == null) return Component.empty();
         String key = rank.startsWith("Combat ") ? rank.substring("Combat ".length()) : rank;
+        if (!RANK_FALLBACK.containsKey(key)) return Component.empty();
+        if (!headStyle) {
+            Component sprite = itemIcon(RANK_ITEM.getOrDefault(key, "iron_sword"));
+            if (sprite != Component.empty()) return sprite;
+            return Component.text("\u25C6", TextColor.color(RANK_FALLBACK.get(key)));
+        }
+        UUID srId = UUID.nameUUIDFromBytes(("relique-rank-sr-" + key).getBytes(StandardCharsets.UTF_8));
+        if (srIcons) {
+            // 1) a skin saved in SkinsRestorer (signed by MineSkin): /sr createcustom rank_novice <url>
+            String[] sr = srCache.computeIfAbsent(key, k -> {
+                String[] t = SkinHook.customSkin(srPrefix + k.toLowerCase(java.util.Locale.ROOT));
+                return t == null ? NO_SKIN : t;
+            });
+            if (sr != NO_SKIN) {
+                Component head = headFromTextures(srId, "Rank_" + key, sr[0], sr[1]);
+                if (head != Component.empty()) return head;
+            }
+        }
         String url = rankIcons.get(key);
-        if (url == null) return Component.empty();
-        UUID id = UUID.nameUUIDFromBytes(("relique-rank-" + key).getBytes(StandardCharsets.UTF_8));
-        return inlineHead(id, "Rank_" + key, url);
+        if (url != null && TEXTURE_URL.matcher(url).matches() && INLINE_HEADS && B_PROP != null) {
+            UUID id = UUID.nameUUIDFromBytes(("relique-rank-" + key).getBytes(StandardCharsets.UTF_8));
+            Component head = inlineHead(id, "Rank_" + key, url);
+            if (head != Component.empty()) return head;
+        } else if (url != null && !url.isBlank() && warnedIcons.add(key)) {
+            Bukkit.getLogger().warning("[ReliqueStats] rank-icons." + key + " is not a valid texture URL "
+                    + "(needs https://textures.minecraft.net/texture/<64 hex characters>). Using a fallback icon.");
+        }
+        Component sprite = itemIcon(RANK_ITEM.getOrDefault(key, "iron_sword"));
+        if (sprite != Component.empty()) return sprite;
+        if (!rankIcons.isEmpty() || url != null || srIcons) return Component.text("\u25C6", TextColor.color(RANK_FALLBACK.get(key)));
+        return Component.empty();
     }
 
     /** A space followed by the rank icon (for putting it after a number), or nothing when there is no icon. */
@@ -322,5 +406,34 @@ final class Ui {
         } catch (Throwable t) {
             return Component.empty();
         }
+    }
+
+    /**
+     * Creates the missing "rank_<name>" skins in SkinsRestorer by running its own command from the
+     * console (/sr createcustom rank_novice <url>), one every 6 seconds to stay inside MineSkin's
+     * rate limit. Uses the URLs in rank-icons:. Already-existing skins are left alone.
+     */
+    static void autoCreateSrSkins(org.bukkit.plugin.Plugin plugin) {
+        if (!headStyle || !srIcons || !SkinHook.present()) return;
+        java.util.ArrayDeque<String[]> todo = new java.util.ArrayDeque<>();
+        for (String r : new String[]{"Rookie", "Novice", "Cadet", "Specialist", "Ace", "Master", "Grandmaster"}) {
+            String name = srPrefix + r.toLowerCase(java.util.Locale.ROOT);
+            String url = rankIcons.get(r);
+            if (url == null || !TEXTURE_URL.matcher(url).matches()) continue;
+            if (SkinHook.customSkin(name) != null) continue;
+            todo.add(new String[]{name, url});
+        }
+        if (todo.isEmpty()) return;
+        plugin.getLogger().info("Creating " + todo.size() + " rank icon skin(s) in SkinsRestorer (one every 6s)...");
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            String[] n = todo.poll();
+            if (n == null) { srCache.clear(); task.cancel(); return; }
+            try {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "sr createcustom " + n[0] + " " + n[1]);
+            } catch (Throwable t) {
+                plugin.getLogger().warning("Could not run /sr createcustom for " + n[0] + ": " + t);
+            }
+            Bukkit.getScheduler().runTaskLater(plugin, srCache::clear, 100L);
+        }, 100L, 120L);
     }
 }

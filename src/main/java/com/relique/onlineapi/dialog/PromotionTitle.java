@@ -139,6 +139,33 @@ public final class PromotionTitle {
         });
     }
 
+    /** Test helper for /reliqueapi title: shows the title to this player for any rank name, even if disabled. Main thread. */
+    public boolean preview(Player p, String rank) {
+        String r = displayName(rank);
+        for (String known : rankGradients.keySet()) {
+            if (known.equalsIgnoreCase(r)) { start(p, known); return true; }
+        }
+        return false;
+    }
+
+    /** Plays every rank's title one after another (Rookie first), each after the previous one has finished. */
+    public int previewAll(Player p) {
+        int gap = fadeInTicks + animTicks + holdTicks + fadeOutTicks + 10;
+        int i = 0;
+        for (String rank : rankGradients.keySet().stream()
+                .sorted(java.util.Comparator.comparingInt(r -> {
+                    int idx = com.relique.onlineapi.stats.StatsManager.rankIndex("Combat " + r);
+                    return r.equals("Rookie") ? 0 : idx;
+                })).toList()) {
+            final String r = rank;
+            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) start(p, r); }, (long) i * gap);
+            i++;
+        }
+        return i * gap / 20;
+    }
+
+    public java.util.Set<String> rankNames() { return rankGradients.keySet(); }
+
     // ------------------------------------------------------------------ animation
 
     private void start(Player p, String rank) {
