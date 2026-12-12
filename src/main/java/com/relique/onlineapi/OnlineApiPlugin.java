@@ -30,6 +30,8 @@ public class OnlineApiPlugin extends JavaPlugin {
     /** RankedSMPX rank cache, or null when ranked.enabled is false. */
     public com.relique.onlineapi.dialog.RankedLookup getRankedLookup() { return rankedLookup; }
 
+    public com.relique.onlineapi.dialog.PromotionTitle getPromotion() { return promotion; }
+
     /** Used by other plugins (EventCore) to read/set the Elo gain multiplier. */
     public StatsManager getStatsManager() { return statsManager; }
 
