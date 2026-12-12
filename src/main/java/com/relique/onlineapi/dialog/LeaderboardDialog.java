@@ -144,21 +144,8 @@ public final class LeaderboardDialog {
                         .maxLength(16)
                         .build());
 
-        // ---- buttons: the four categories first (2 x 2), then the players
+        // ---- buttons: the players, then Previous/Next, then the four categories (2 x 2)
         List<ActionButton> buttons = new ArrayList<>();
-        // (hidden when opened with /lb <category>)
-        if (st.cats()) {
-            for (Category c : Category.values()) {
-                boolean on = c == cat;
-                TextColor col = catColor(c);
-                Component label = on
-                        ? Component.textOfChildren(catIcon(c), t(" " + c.label, col), t(" ●", col))
-                        : Component.textOfChildren(catIcon(c), t(" " + c.label, dim(col)));
-                buttons.add(ActionButton.create(label,
-                        on ? null : t("Rank players by " + c.label, col), buttonWidth,
-                        on ? null : click((view, p) -> open(p, new State(0, query, c, true)))));
-            }
-        }
         for (int i = from; i < to; i++) {
             Row r = rows.get(i);
             Component label = Component.textOfChildren(
@@ -186,6 +173,18 @@ public final class LeaderboardDialog {
         buttons.add(ActionButton.create(
                 hasNext ? t("Next Page →", WHITE) : t("Next Page →", DARK_GRAY), null, buttonWidth,
                 hasNext ? click((view, p) -> open(p, new State(page + 1, query, cat, st.cats()))) : null));
+        if (st.cats()) {
+            for (Category c : Category.values()) {
+                boolean on = c == cat;
+                TextColor col = catColor(c);
+                Component label = on
+                        ? Component.textOfChildren(catIcon(c), t(" " + c.label, col), t(" ●", col))
+                        : Component.textOfChildren(catIcon(c), t(" " + c.label, dim(col)));
+                buttons.add(ActionButton.create(label,
+                        on ? null : t("Rank players by " + c.label, col), buttonWidth,
+                        on ? null : click((view, p) -> open(p, new State(0, query, c, true)))));
+            }
+        }
         int myPos = stats.positionOf(viewer.getUniqueId(), cat);
         PlayerStats mine = stats.find(viewer.getUniqueId());
         Component myLabel = Component.textOfChildren(
