@@ -14,6 +14,7 @@ public final class Dialogs {
 
     public static void init(OnlineApiPlugin plugin, StatsManager stats) {
         Ui.configureZone(plugin.getConfig().getString("dialogs.timezone", ""));
+        Ui.configureRankIcons(plugin.getConfig());
 
         try {
             ProfileDialog profile = new ProfileDialog(plugin, stats);

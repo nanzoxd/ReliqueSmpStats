@@ -25,6 +25,7 @@ public class OnlineApiPlugin extends JavaPlugin {
     private HttpServer localServer;      // private 127.0.0.1 copy of the API, used by WebsiteSync
     private WebsiteSync sync;
     private com.relique.onlineapi.dialog.RankedLookup rankedLookup; // null when ranked.enabled is false
+    private com.relique.onlineapi.dialog.PromotionTitle promotion;
 
     /** RankedSMPX rank cache, or null when ranked.enabled is false. */
     public com.relique.onlineapi.dialog.RankedLookup getRankedLookup() { return rankedLookup; }
@@ -43,6 +44,8 @@ public class OnlineApiPlugin extends JavaPlugin {
             getCommand("stats").setTabCompleter(cmd);
         }
         getServer().getPluginManager().registerEvents(new StatsListener(statsManager, this), this);
+        promotion = new com.relique.onlineapi.dialog.PromotionTitle(this, statsManager);
+        statsManager.setPromotionListener(promotion::show);
         health = new HealthManager(this);
         getServer().getPluginManager().registerEvents(health, this);
         health.start();
@@ -56,6 +59,7 @@ public class OnlineApiPlugin extends JavaPlugin {
             getCommand("reliqueapi").setTabCompleter(reload);
         }
         com.relique.onlineapi.dialog.Dialogs.init(this, statsManager);
+        logDetected();
 
         // Anyone already online when /reload happened should get a session start too.
         String premiumPerm = getConfig().getString("dialogs.premium-permission", "");
@@ -79,11 +83,13 @@ public class OnlineApiPlugin extends JavaPlugin {
     public void reloadAll() {
         reloadConfig();
         statsManager.reloadSettings();
+        promotion.reload();
         health.reload();
         startRanked();
 
         com.relique.onlineapi.dialog.Dialogs.shutdown();
         com.relique.onlineapi.dialog.Dialogs.init(this, statsManager);
+        logDetected();
 
         stopHttpServer();
         startHttpServer();
@@ -92,7 +98,14 @@ public class OnlineApiPlugin extends JavaPlugin {
         scheduleAutosave();
     }
 
-    /** (Re)starts or stops the RankedSMPX rank cache according to ranked.enabled. */
+    /** One console line per plugin this one found and works with. */
+    private void logDetected() {
+        for (String line : PluginDetector.describe(getConfig().getString("ranked.plugin-name", "RankedSMPX"))) {
+            getLogger().info("Detected: " + line);
+        }
+    }
+
+    /** (Re)starts or stops the ranked-plugin rank cache according to ranked.enabled. */
     private void startRanked() {
         if (rankedLookup != null) {
             rankedLookup.stop();
@@ -167,13 +180,14 @@ public class OnlineApiPlugin extends JavaPlugin {
         long autosaveTicks = Math.max(1L, getConfig().getLong("autosave-interval-minutes", 5)) * 60L * 20L;
         autosaveTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
             statsManager.flushSessions();
-            statsManager.save();
+            statsManager.saveAsync();
         }, autosaveTicks, autosaveTicks);
     }
 
     @Override
     public void onDisable() {
         if (rankedLookup != null) rankedLookup.stop();
+        if (promotion != null) promotion.stop();
         com.relique.onlineapi.dialog.Dialogs.shutdown();
         stopHttpServer();
         if (recipes != null) recipes.stop();

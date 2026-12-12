@@ -89,11 +89,19 @@ public final class RankedLookup {
     private void refresh() {
         Map<UUID, Entry> out = new HashMap<>();
         try {
-            String pluginName = plugin.getConfig().getString("ranked.plugin-name", "RankedSMPX");
-            Plugin rs = Bukkit.getPluginManager().getPlugin(pluginName);
+            // configured name first, else whichever of RankedSMPX / RankedSMP is installed
+            String pluginName = com.relique.onlineapi.PluginDetector.rankedPluginName(
+                    plugin.getConfig().getString("ranked.plugin-name", "RankedSMPX"));
+            Plugin rs = pluginName == null ? null : Bukkit.getPluginManager().getPlugin(pluginName);
             if (rs == null || !rs.isEnabled()) { publish(out); return; }
 
             File folder = rs.getDataFolder();
+            if (com.relique.onlineapi.PluginDetector.isLusikRankedSMP(rs)) {
+                readRankedSmp(rs, out);
+                publish(out);
+                lastWarning = null;
+                return;
+            }
             FileConfiguration cfg = YamlConfiguration.loadConfiguration(new File(folder, "config.yml"));
             int total = totalRanks(folder, cfg);
             String type = cfg.getString("database.type", "sqlite").toLowerCase(Locale.ROOT);
@@ -132,8 +140,37 @@ public final class RankedLookup {
                 }
             }
             publish(out);
+            lastWarning = null;
         } catch (Throwable t) {
-            plugin.getLogger().warning("Could not read SMP ranks from RankedSMPX: " + t);
+            // log a given problem once, not every refresh
+            String msg = String.valueOf(t);
+            if (!msg.equals(lastWarning)) {
+                lastWarning = msg;
+                plugin.getLogger().warning("Could not read SMP ranks from the ranked plugin: " + t);
+            }
+        }
+    }
+
+    private String lastWarning;
+
+    /** Lusik21556's RankedSMP: plugins/RankedSMP/data/ranks.yml holds "ranks: <uuid>: <rank>". No database. */
+    private void readRankedSmp(Plugin rs, Map<UUID, Entry> out) {
+        File data = new File(rs.getDataFolder(), "data/ranks.yml");
+        if (!data.isFile()) return;
+        int total = com.relique.onlineapi.PluginDetector.lusikRankCount(rs);
+        if (total < 1) total = Integer.MAX_VALUE;
+        ConfigurationSection sec = YamlConfiguration.loadConfiguration(data).getConfigurationSection("ranks");
+        if (sec == null) return;
+        long since = data.lastModified();
+        for (String key : sec.getKeys(false)) {
+            int rank = sec.getInt(key, 0);
+            if (rank < 1 || rank > total) continue;
+            try {
+                UUID id = UUID.fromString(key.trim());
+                String name = null;
+                try { name = Bukkit.getOfflinePlayer(id).getName(); } catch (Throwable ignored) { /* unknown */ }
+                out.put(id, new Entry(id, name == null ? "Unknown" : name, rank, since));
+            } catch (IllegalArgumentException ignored) { /* not a uuid key */ }
         }
     }
 

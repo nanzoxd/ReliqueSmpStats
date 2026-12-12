@@ -8,11 +8,14 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,6 +58,49 @@ public class StatsManager {
             }
         }
         return tier;
+    }
+
+    /** Order of the rank ladder, lowest first. Used to tell a promotion from a demotion. */
+    private static final String[] LADDER = {
+            "Rookie", "Combat Novice", "Combat Cadet", "Combat Specialist",
+            "Combat Ace", "Combat Master", "Combat Grandmaster"};
+
+    /** Position of a rank name on the ladder (0 = Rookie), or -1 if unknown. */
+    public static int rankIndex(String rank) {
+        for (int i = 0; i < LADDER.length; i++) {
+            if (LADDER[i].equals(rank)) return i;
+        }
+        return -1;
+    }
+
+    /** What the leaderboard can be sorted by. */
+    public enum Category {
+        ELO("Elo"), PLAYTIME("Playtime"), KILLS("Kills"), BLOCKS("Blocks Mined");
+
+        public final String label;
+        Category(String label) { this.label = label; }
+    }
+
+    /** Called (on whatever thread changed the Elo) when an online player climbs to a higher rank. */
+    @FunctionalInterface
+    public interface PromotionListener {
+        void onPromotion(UUID uuid, String name, String fromRank, String toRank);
+    }
+
+    private volatile PromotionListener promotionListener;
+
+    public void setPromotionListener(PromotionListener l) { this.promotionListener = l; }
+
+    private void firePromotion(PlayerStats s, String from, String to) {
+        PromotionListener l = promotionListener;
+        if (l == null || from == null || to == null) return;
+        if (rankIndex(to) > rankIndex(from) && rankIndex(from) >= 0) {
+            try {
+                l.onPromotion(s.uuid, s.name, from, to);
+            } catch (Throwable t) {
+                plugin.getLogger().log(Level.WARNING, "Promotion listener failed", t);
+            }
+        }
     }
 
     /** One PvP fight from a player's point of view. Newest first, capped at MAX_FIGHTS. */
@@ -112,13 +158,18 @@ public class StatsManager {
         public double kd() {
             return deaths == 0 ? kills : (double) kills / deaths;
         }
+
+        /** Saved playtime plus the session that is still open, in seconds. */
+        public long livePlaytime(long now) {
+            return playtimeSeconds + (sessionStart == 0 ? 0 : Math.max(0, now - sessionStart) / 1000L);
+        }
     }
 
     public static class KillResult {
         public boolean applied;
         public double killerEloBefore, killerEloAfter;
         public double victimEloBefore, victimEloAfter;
-        public String killerRankAfter, victimRankAfter;
+        public String killerRankBefore, killerRankAfter, victimRankAfter;
         public boolean naked;      // victim had no armor at all, so no Elo moved
         public int kGain() { return (int) Math.round(killerEloAfter - killerEloBefore); }
         public int vChange() { return (int) Math.round(victimEloAfter - victimEloBefore); }
@@ -230,14 +281,24 @@ public class StatsManager {
         if (wholeHoursNow <= s.playtimeHoursPaid) return;
         long newHours = wholeHoursNow - s.playtimeHoursPaid;
         double gain = newHours * playtimeEloPerHour * eloGainMultiplier;
+        String rankBefore = online != null ? rankOf(s) : null;
         s.elo += gain;
         if (s.elo > s.peakElo) s.peakElo = s.elo;
         s.playtimeHoursPaid = wholeHoursNow;
         if (online != null) {
+            String rankNow = rankOf(s);
             online.sendMessage("§b+" + Math.round(gain) + " Elo §7for " + newHours
                     + (newHours == 1 ? " hour" : " hours") + " played §7(now §f"
-                    + Math.round(s.elo) + " Elo §7— §e" + rankOf(s) + "§7)");
+                    + Math.round(s.elo) + " Elo §7— §e" + rankNow + "§7)");
+            firePromotion(s, rankBefore, rankNow);
         }
+    }
+
+    /** Drops expired anti-farm entries so the map cannot grow forever on a busy server. */
+    private void pruneCredits(long now) {
+        if (recentPairCredit.size() < 128) return;
+        long ttl = Math.max(pairCooldownMillis, 1000L);
+        recentPairCredit.values().removeIf(t -> now - t >= ttl);
     }
 
     private void addFight(PlayerStats s, String opponent, boolean win, int eloChange, int opponentElo) {
@@ -311,6 +372,7 @@ public class StatsManager {
         KillResult result = new KillResult();
         result.killerEloBefore = killer.elo;
         result.victimEloBefore = victim.elo;
+        result.killerRankBefore = rankOf(killer);
 
         String pairKey = killerUuid.compareTo(victimUuid) < 0
                 ? killerUuid + ":" + victimUuid
@@ -322,6 +384,7 @@ public class StatsManager {
 
         if (eloEligible) {
             recentPairCredit.put(pairKey, now);
+            pruneCredits(now);
 
             double expectedKiller = 1.0 / (1.0 + Math.pow(10, (victim.elo - killer.elo) / 400.0));
             double expectedVictim = 1.0 - expectedKiller;
@@ -347,6 +410,7 @@ public class StatsManager {
         result.victimEloAfter = victim.elo;
         result.killerRankAfter = rankOf(killer);
         result.victimRankAfter = rankOf(victim);
+        if (eloEligible) firePromotion(killer, result.killerRankBefore, result.killerRankAfter);
         if (killer.elo > killer.peakElo) killer.peakElo = killer.elo;
         killer.winStreak++;
         if (killer.winStreak > killer.bestWinStreak) killer.bestWinStreak = killer.winStreak;
@@ -580,26 +644,57 @@ public class StatsManager {
 
     // ------------------------------------------------------------------ leaderboard helpers
 
-    private List<PlayerStats> lbCache = new ArrayList<>();
-    private long lbCacheAt = 0;
+    private final Map<Category, List<PlayerStats>> lbCache = new EnumMap<>(Category.class);
+    private final Map<Category, Long> lbCacheAt = new EnumMap<>(Category.class);
 
     /** Every known player, highest Elo first (ties: more kills, then name). Cached for ~1s. */
     public synchronized List<PlayerStats> leaderboard() {
+        return leaderboard(Category.ELO);
+    }
+
+    /** Every known player sorted by the given category, best first. Cached for ~1s per category. */
+    public synchronized List<PlayerStats> leaderboard(Category cat) {
         long now = System.currentTimeMillis();
-        if (now - lbCacheAt > 1000L) {
-            List<PlayerStats> list = new ArrayList<>(stats.values());
-            list.sort(Comparator.comparingDouble((PlayerStats s) -> s.elo).reversed()
-                    .thenComparing(Comparator.comparingInt((PlayerStats s) -> s.kills).reversed())
-                    .thenComparing(s -> s.name == null ? "" : s.name.toLowerCase()));
-            lbCache = list;
-            lbCacheAt = now;
+        List<PlayerStats> cached = lbCache.get(cat);
+        Long at = lbCacheAt.get(cat);
+        if (cached != null && at != null && now - at <= 1000L) return cached;
+
+        List<PlayerStats> list = new ArrayList<>(stats.values());
+        Comparator<PlayerStats> byName = Comparator.comparing(s -> s.name == null ? "" : s.name.toLowerCase());
+        Comparator<PlayerStats> byElo = Comparator.comparingDouble((PlayerStats s) -> s.elo).reversed();
+        Comparator<PlayerStats> cmp;
+        switch (cat) {
+            case PLAYTIME:
+                cmp = Comparator.comparingLong((PlayerStats s) -> s.livePlaytime(now)).reversed()
+                        .thenComparing(byElo).thenComparing(byName);
+                break;
+            case KILLS:
+                cmp = Comparator.comparingInt((PlayerStats s) -> s.kills).reversed()
+                        .thenComparing(byElo).thenComparing(byName);
+                break;
+            case BLOCKS:
+                cmp = Comparator.comparingInt((PlayerStats s) -> s.blocksMined).reversed()
+                        .thenComparing(byElo).thenComparing(byName);
+                break;
+            case ELO:
+            default:
+                cmp = byElo.thenComparing(Comparator.comparingInt((PlayerStats s) -> s.kills).reversed())
+                        .thenComparing(byName);
+                break;
         }
-        return lbCache;
+        list.sort(cmp);
+        lbCache.put(cat, list);
+        lbCacheAt.put(cat, now);
+        return list;
     }
 
     /** 1-based leaderboard position, or -1 if the player is unknown. */
     public synchronized int positionOf(UUID uuid) {
-        List<PlayerStats> list = leaderboard();
+        return positionOf(uuid, Category.ELO);
+    }
+
+    public synchronized int positionOf(UUID uuid, Category cat) {
+        List<PlayerStats> list = leaderboard(cat);
         for (int i = 0; i < list.size(); i++) {
             if (list.get(i).uuid.equals(uuid)) return i + 1;
         }
@@ -717,7 +812,8 @@ public class StatsManager {
         }
     }
 
-    public synchronized void save() {
+    /** Builds the stats.yml text. Cheap CPU work only, no disk access. */
+    private String snapshotYaml() {
         YamlConfiguration yml = new YamlConfiguration();
         for (PlayerStats s : stats.values()) {
             String base = "players." + s.uuid + ".";
@@ -752,11 +848,41 @@ public class StatsManager {
                     + ";" + ev.cause + ";" + ev.killerElo + ";" + ev.victimElo);
         }
         yml.set("events", evLines);
-        try {
-            if (!plugin.getDataFolder().exists()) plugin.getDataFolder().mkdirs();
-            yml.save(file);
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.SEVERE, "Could not save stats.yml", e);
+        return yml.saveToString();
+    }
+
+    private final Object fileLock = new Object();
+
+    /** Writes via a temp file and an atomic move, so a crash mid-write can never leave a half-written stats.yml. */
+    private void writeFile(String text) {
+        synchronized (fileLock) {
+            try {
+                if (!plugin.getDataFolder().exists()) plugin.getDataFolder().mkdirs();
+                File tmp = new File(file.getParentFile(), file.getName() + ".tmp");
+                Files.writeString(tmp.toPath(), text, StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+                try {
+                    Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                    Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (IOException e) {
+                plugin.getLogger().log(Level.SEVERE, "Could not save stats.yml", e);
+            }
         }
+    }
+
+    /** Saves now, on the calling thread. Used for shutdown, backups and resets, where the file must be on disk on return. */
+    public synchronized void save() {
+        writeFile(snapshotYaml());
+    }
+
+    /** Autosave: the snapshot is built here, the disk write happens off the main thread, so no tick stalls on I/O. */
+    public void saveAsync() {
+        final String text;
+        synchronized (this) {
+            text = snapshotYaml();
+        }
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> writeFile(text));
     }
 }

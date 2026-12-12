@@ -227,13 +227,32 @@ New players start at 700 Elo, so everyone begins as a **Rookie**. The
 thresholds and Grandmaster slot count live in `config.yml` / the `TIERS`
 array in `StatsManager.java` — send me new numbers any time and I'll adjust.
 
+## Promotion title
+
+When an online player climbs to a higher rank (by kills or by playtime Elo) they get a personal title,
+and nobody else sees anything: a silver `↑ Promotion ↑` with a glint sweeping across it, and a subtitle of
+their own head, their name and `You Reached <Rank>!` in that rank's gradient. The head uses the skin
+SkinsRestorer has stored for the player (falls back to the skin the server shows). Titles are plain text:
+no bold, no all-caps. Needs Paper 1.21.9+ for the inline head (older versions show the text without it).
+Two sounds play to that player only: a level-up when the title appears and a soft chime at the start of each glint sweep
+(`promotion.sounds`, any sound key, volume and pitch, or turn them off). Colours, timings and the on/off switch are under
+`promotion:` in `config.yml`. The existing public
+message when someone becomes Combat Grandmaster is unchanged.
+
+## Detected plugins
+
+On start and on `/reliqueapi reload` the console lists the plugins found (ranked plugin, SkinsRestorer,
+PlaceholderAPI, TAB, Teams, NgaRecipes); `/reliqueapi detect` shows the same in game. The ranked plugin is
+picked automatically: RankedSMPX (database) or Lusik21556's RankedSMP (reads `plugins/RankedSMP/data/ranks.yml`
+and `ranks.count`). `ranked.plugin-name` only needs setting if the plugin was renamed.
+
 ## In-game leaderboard and profile (Dialog API)
 
 Needs **Paper 1.21.6+** (built against 1.21.11). Players run:
 
 | Command | What it does |
 | --- | --- |
-| `/leaderboard [search]` (`/lb`, `/elotop`) | Elo leaderboard: 12 per page, search box, Previous/Next, My Position, Find Player, Close |
+| `/leaderboard [elo\|playtime\|kills\|blocks\|search]` (`/lb`, `/elotop`) | `/lb` shows the four category buttons (Elo, Playtime, Kills, Blocks Mined, each with its own colour and vanilla item icon) at the top; `/lb elo` (or `playtime`, `kills`, `blocks`) opens that list directly with no category buttons; 12 per page, search box, Previous/Next, My Position, Find Player, Close. Hover a row to see all four stats |
 | `/pvpprofile [player]` (`/pvpstats`) | One-page profile: rating, record, position, streak, stats, best tier (only if set) and the 3 most recent fights |
 | `/besttier <player> <platform> <tier> <gamemode> [rank]` | Staff: store a Best PvP Tier (`_` = space). Shown on the profile only when set; also available through the `%relique_tier_*%` placeholders |
 

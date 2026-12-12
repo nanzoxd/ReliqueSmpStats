@@ -64,7 +64,7 @@ public final class RankedPlayersDialog {
         int fullWidth = buttonWidth * 2 + 10;
         long online = all.stream().filter(e -> Bukkit.getPlayer(e.uuid()) != null).count();
         List<Component> head = new ArrayList<>();
-        head.add(bold("RANKED PLAYERS", LB_TITLE));
+        head.add(t("Ranked players", LB_TITLE));
         if (all.isEmpty()) {
             head.add(t("No ranked players yet", RED));
         } else {
@@ -84,7 +84,7 @@ public final class RankedPlayersDialog {
             PlayerStats ps = stats.find(e.uuid());
             boolean isOnline = Bukkit.getPlayer(e.uuid()) != null;
             Component label = Component.textOfChildren(
-                    bold("#" + e.rank() + " ", rankColor(e.rank())),
+                    t("#" + e.rank() + " ", rankColor(e.rank())),
                     inlineHead(e.uuid(), e.name(), ps == null ? null : ps.skinUrl),
                     t(" " + e.name(), WHITE),
                     t(isOnline ? "  ●" : "  ○", isOnline ? GREEN : DARK_GRAY));
@@ -96,7 +96,7 @@ public final class RankedPlayersDialog {
         // Empty slots so the dialog is always full height (same trick as the Elo leaderboard).
         for (int i = to; i < from + perPage; i++) {
             buttons.add(ActionButton.create(Component.textOfChildren(
-                    bold("#" + (i + 1) + " ", DARK_GRAY), t("-", DARK_GRAY)), null, buttonWidth, null));
+                    t("#" + (i + 1) + " ", DARK_GRAY), t("-", DARK_GRAY)), null, buttonWidth, null));
         }
 
         boolean hasPrev = page > 0;

@@ -28,8 +28,16 @@ public class ReloadCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("§cYou don't have permission to do that.");
             return true;
         }
+        if (args.length > 0 && args[0].equalsIgnoreCase("detect")) {
+            sender.sendMessage("§eDetected plugins:");
+            for (String line : PluginDetector.describe(plugin.getConfig().getString("ranked.plugin-name", "RankedSMPX"))) {
+                sender.sendMessage("§7 - §f" + line);
+            }
+            return true;
+        }
         if (args.length == 0 || !args[0].equalsIgnoreCase("reload")) {
             sender.sendMessage("§eUsage: §f/" + label + " reload §7- reload config.yml without a restart");
+            sender.sendMessage("§eUsage: §f/" + label + " detect §7- list the plugins found and how they are used");
             return true;
         }
         try {
@@ -45,9 +53,11 @@ public class ReloadCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1 && "reload".startsWith(args[0].toLowerCase(Locale.ROOT))
-                && sender.hasPermission("reliqueapi.reload")) {
-            return List.of("reload");
+        if (args.length == 1 && sender.hasPermission("reliqueapi.reload")) {
+            String typed = args[0].toLowerCase(Locale.ROOT);
+            List<String> out = new java.util.ArrayList<>();
+            for (String sub : new String[]{"reload", "detect"}) if (sub.startsWith(typed)) out.add(sub);
+            return out;
         }
         return List.of();
     }

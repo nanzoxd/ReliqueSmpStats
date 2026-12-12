@@ -13,7 +13,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * /leaderboard (alias /lb, /elotop)       - open the Elo leaderboard dialog
+ * /leaderboard (alias /lb, /elotop)       - open the leaderboard with the four category buttons
+ * /lb elo|playtime|kills|blocks           - open that category only (no category buttons)
  * /pvpprofile [player] (alias /pvpstats)  - open a player's stats dialog (default: yourself)
  * /rankedplayers (alias /rankedlist)      - every RankedSMPX ranked player (ranked.enabled in config.yml)
  * /besttier <player> <platform> <tier> <gamemode> [rank] | /besttier <player> clear
@@ -39,9 +40,14 @@ public final class DialogCommands implements CommandExecutor, TabCompleter {
         switch (command.getName().toLowerCase(Locale.ROOT)) {
             case "leaderboard": {
                 if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
-                leaderboard.open(p, args.length > 0
-                        ? new LeaderboardDialog.State(0, String.join(" ", args))
-                        : LeaderboardDialog.State.first());
+                if (args.length == 0) {
+                    leaderboard.open(p, LeaderboardDialog.State.first());          // /lb : four category buttons
+                } else {
+                    StatsManager.Category cat = args.length == 1 ? LeaderboardDialog.categoryOf(args[0]) : null;
+                    leaderboard.open(p, cat != null
+                            ? LeaderboardDialog.State.only(cat)                     // /lb elo : that list only
+                            : new LeaderboardDialog.State(0, String.join(" ", args))); // /lb <name> : search
+                }
                 return true;
             }
             case "pvpprofile": {
@@ -105,6 +111,12 @@ public final class DialogCommands implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         String name = command.getName().toLowerCase(Locale.ROOT);
+        if (name.equals("leaderboard") && args.length == 1) {
+            String pre = args[0].toLowerCase(Locale.ROOT);
+            List<String> cats = new ArrayList<>();
+            for (String c : new String[]{"elo", "playtime", "kills", "blocks"}) if (c.startsWith(pre)) cats.add(c);
+            return cats;
+        }
         boolean playerArg = (name.equals("pvpprofile") && args.length == 1)
                 || (name.equals("besttier") && args.length == 1);
         if (!playerArg) return List.of();

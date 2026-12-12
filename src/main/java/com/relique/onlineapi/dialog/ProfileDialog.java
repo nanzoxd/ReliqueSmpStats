@@ -80,8 +80,8 @@ public final class ProfileDialog {
         String name = s.name == null ? "Unknown" : s.name;
         List<DialogBody> body = new ArrayList<>();
 
-        // title: [head] Name, like the reference's icon + bold name
-        Component title = Component.textOfChildren(inlineHead(s.uuid, name, s.skinUrl), t(" ", WHITE), bold(name, GOLD));
+        // title: [head] Name, like the reference's icon + name
+        Component title = Component.textOfChildren(inlineHead(s.uuid, name, s.skinUrl), t(" ", WHITE), t(name, GOLD));
 
         // status line under the title
         List<Component> sub = new ArrayList<>();
@@ -97,7 +97,8 @@ public final class ProfileDialog {
 
         // rating / record / position / streak: one block
         body.add(line(lines(
-                kvLine("Rating", num(Math.round(s.elo)), GOLD)
+                Component.textOfChildren(
+                        kvLine("Rating", num(Math.round(s.elo)), GOLD), rankIconAfter(stats.rankOf(s)))
                         .append(t(" (Peak: " + num(Math.round(Math.max(s.peakElo, s.elo))) + ")", ORANGE)),
                 Component.textOfChildren(t("Record: ", GRAY), t(wins + "W", GREEN), t(" / ", GRAY),
                         t(losses + "L", RED), t(" (" + winRate + " WR)", GRAY)),
@@ -107,7 +108,7 @@ public final class ProfileDialog {
 
         // statistics: heading + rows in one block
         body.add(line(lines(
-                bold("PLAYER STATISTICS", PURPLE),
+                t("Player statistics", PURPLE),
                 Component.textOfChildren(kvLine("Kills", num(s.kills), WHITE), sep(),
                         kvLine("Deaths", num(s.deaths), WHITE), sep(),
                         kvLine("K/D", String.format("%.2f", s.kd()), WHITE)),
@@ -120,7 +121,7 @@ public final class ProfileDialog {
         // best tier (only when the player has one)
         if (s.tierBest != null && !s.tierBest.isBlank()) {
             List<Component> tier = new ArrayList<>();
-            tier.add(bold("BEST TIER", PURPLE));
+            tier.add(t("Best tier", PURPLE));
             tier.add(t(orNa(s.tierPlatform), WHITE));
             tier.add(Component.textOfChildren(kvLine("Best Tier", s.tierBest, GOLD), sep(),
                     kvLine("Gamemode", orNa(s.tierMode), YELLOW)));
@@ -131,7 +132,7 @@ public final class ProfileDialog {
 
         // recent fights (the 3 newest)
         List<Component> fight = new ArrayList<>();
-        fight.add(bold("RECENT FIGHTS", PURPLE));
+        fight.add(t("Recent fights", PURPLE));
         if (s.fights.isEmpty()) {
             fight.add(t("No fights recorded", GRAY));
         } else {
@@ -145,9 +146,10 @@ public final class ProfileDialog {
                 if (i > 0) fight.add(t(" ", GRAY));
                 fight.add(Component.textOfChildren(
                         inlineHead(opp == null ? null : opp.uuid, f.opponent, opp == null ? null : opp.skinUrl),
-                        t(" " + f.opponent, WHITE), t("   " + (f.win ? "WIN" : "LOSS"), resultColor)));
+                        t(" " + f.opponent, WHITE), t("   " + (f.win ? "Win" : "Loss"), resultColor)));
                 fight.add(Component.textOfChildren(
                         t(f.opponentElo >= 0 ? num(f.opponentElo) + " Elo" : NA + " Elo", GOLD),
+                        f.opponentElo >= 0 ? rankIconAfter(StatsManager.tierForElo(f.opponentElo)) : Component.empty(),
                         t("   " + change + " Elo", changeColor),
                         t("   " + dateTime(f.time), GRAY)));
             }

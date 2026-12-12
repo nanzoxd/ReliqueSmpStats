@@ -100,7 +100,7 @@ public class StatsListener implements Listener {
 
                 if ("Combat Grandmaster".equals(r.killerRankAfter)
                         && !"Combat Grandmaster".equals(StatsManager.tierForElo(r.killerEloBefore))) {
-                    Bukkit.broadcastMessage("§6★ " + killer.getName() + " has reached §lCombat Grandmaster§r§6! ★");
+                    Bukkit.broadcastMessage("§6★ " + killer.getName() + " has reached Combat Grandmaster! ★");
                 }
             } else if (r.naked) {
                 killer.sendMessage("§7Kill counted, but §f" + victim.getName()

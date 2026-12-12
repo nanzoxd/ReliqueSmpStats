@@ -51,6 +51,50 @@ dialogs:
   # Players with this permission get a [PREMIUM] badge on their profile. Blank = no badge.
   premium-permission: ""
 
+# Rank icons: a tiny head next to the rank (profile rating, Elo leaderboard rows, promotion title).
+# Works without a resource pack: each icon is a skin uploaded to mineskin.org, and the value is its
+# "Texture URL" (https://textures.minecraft.net/texture/...). Leave a rank blank to show no icon for it.
+rank-icons:
+  enabled: true
+  Rookie: "https://textures.minecraft.net/texture/262dee40e1191aa9c6544b7324931cce572ebca1a3ced6b06876a4c9e8c789a"
+  Novice: "https://textures.minecraft.net/texture/e2ffee0abb57c7e5bf668477676a409774a62a46154d89ce20fa9a6d34daee1a"
+  Cadet: "https://textures.minecraft.net/texture/471546f04fa52f26b51d1b4a43e76851d44a141f36ab4872c176e0dcb36a4064"
+  Specialist: "https://textures.minecraft.net/texture/7a8715e8e20179c70d6726604bfa802e16928cf11465b8b1190b48890c20af19"
+  Ace: "https://textures.minecraft.net/texture/9be58e557f0ca4bcfd6b2d6c3d14ffb45b6d9fb943ab30ac8bf6d177df2ffc0e"
+  Master: "https://textures.minecraft.net/texture/dd45eaf0eb7e16712c8314e1fa79e0dcbba8c635794c2a25d705edd025c0005c"
+  Grandmaster: "https://textures.minecraft.net/texture/b17d70874f432f308de90c7e16ff091d814ca4399658e1db9f6a9db471c5e0cf"
+
+# Personal promotion title. Shown ONLY to the player who was promoted (nothing is broadcast).
+# Title "↑ Promotion ↑" with a glint sweeping across it; subtitle = the player's head (their
+# SkinsRestorer skin when installed), their name and "You Reached <Rank>!" in that rank's gradient.
+# Gradients are hex colours, left to right. /reliqueapi reload applies changes.
+promotion:
+  enabled: true
+  title-gradient: ["#CFCFCF", "#E7E7E7", "#CFCFCF"]
+  fade-in-ticks: 8        # fade in before the glint starts
+  animation-ticks: 60     # how long the glint animation runs (20 ticks = 1 second)
+  hold-ticks: 20          # how long the finished title stays
+  fade-out-ticks: 20
+  # Sounds play to the promoted player only. Use any Minecraft sound key; leave "sound" empty to silence one.
+  sounds:
+    enabled: true
+    start:                          # when the title appears
+      sound: "entity.player.levelup"
+      volume: 0.8
+      pitch: 1.2
+    glint:                          # at the start of each glint sweep
+      sound: "block.amethyst_block.chime"
+      volume: 0.5
+      pitch: 1.6
+  ranks:
+    Rookie: ["#969696", "#B8B8B8", "#969696"]
+    Novice: ["#FF621A", "#FF915B", "#FF915B"]
+    Cadet: ["#65AC2C", "#9BD85A", "#65AC2C"]
+    Specialist: ["#29A195", "#65E4D1", "#29A195"]
+    Ace: ["#78A7BB", "#A8D0E6", "#78A7BB"]
+    Master: ["#8B7AA0", "#B7A6CC", "#8B7AA0"]
+    Grandmaster: ["#A33B3F", "#D5656A", "#A33B3F"]
+
 # Server health (the website's "Server Health" page reads /api/health).
 # Samples TPS, MSPT, RAM, CPU, players, chunks and entities, and remembers restarts and downtime.
 # History is saved in health-samples.csv so graphs survive a restart. /reliqueapi reload applies changes.
