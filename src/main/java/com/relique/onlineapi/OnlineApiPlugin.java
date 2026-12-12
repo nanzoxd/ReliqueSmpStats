@@ -45,7 +45,7 @@ public class OnlineApiPlugin extends JavaPlugin {
         }
         getServer().getPluginManager().registerEvents(new StatsListener(statsManager, this), this);
         promotion = new com.relique.onlineapi.dialog.PromotionTitle(this, statsManager);
-        statsManager.setPromotionListener(promotion::show);
+        statsManager.setPromotionListener((uuid, name, fromRank, toRank) -> promotion.show(uuid, name, toRank));
         health = new HealthManager(this);
         getServer().getPluginManager().registerEvents(health, this);
         health.start();
