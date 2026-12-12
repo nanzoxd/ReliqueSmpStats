@@ -54,9 +54,16 @@ dialogs:
 # Rank icons: a tiny head next to the rank (profile rating, Elo leaderboard rows, promotion title).
 # Works without a resource pack: each icon is a skin uploaded to mineskin.org, and the value is its
 # "Texture URL" (https://textures.minecraft.net/texture/...). Leave a rank blank to show no icon for it.
+# With SkinsRestorer installed, the plugin creates the skins rank_rookie ... rank_grandmaster itself on
+# startup (/sr createcustom, from the URLs below) and uses those signed skins, which always render.
 rank-icons:
   enabled: true
-  Rookie: "https://textures.minecraft.net/texture/262dee40e1191aa9c6544b7324931cce572ebca1a3ced6b06876a4c9e8c789a"
+  # heads = custom skins (default; made in SkinsRestorer automatically from the URLs below). items = vanilla sword/star icons.
+  style: heads
+  skinsrestorer: true
+  skinsrestorer-prefix: "rank_"
+  # Rookie: paste the full 64-character texture URL here. A blank/invalid one shows a grey diamond instead.
+  Rookie: ""   # needs the full 64-character URL; until then Rookie shows a wooden sword icon
   Novice: "https://textures.minecraft.net/texture/e2ffee0abb57c7e5bf668477676a409774a62a46154d89ce20fa9a6d34daee1a"
   Cadet: "https://textures.minecraft.net/texture/471546f04fa52f26b51d1b4a43e76851d44a141f36ab4872c176e0dcb36a4064"
   Specialist: "https://textures.minecraft.net/texture/7a8715e8e20179c70d6726604bfa802e16928cf11465b8b1190b48890c20af19"

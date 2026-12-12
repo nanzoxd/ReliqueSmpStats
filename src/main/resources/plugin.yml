@@ -23,7 +23,7 @@ commands:
     permission: reliqueapi.leaderboard
   reliqueapi:
     description: Reload the Relique config without restarting the server
-    usage: /reliqueapi <reload|detect>
+    usage: /reliqueapi <reload|detect|title <rank> [player]>
     aliases: [rapi, relique]
     permission: reliqueapi.reload
   rankedplayers:
