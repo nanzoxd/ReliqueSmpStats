@@ -226,7 +226,7 @@ public class DiscordBot {
             String commands = """
                 [{"name":"team","description":"Team info and rankings","options":[
                    {"type":1,"name":"info","description":"Show one team","options":[{"type":3,"name":"name","description":"Team name, tag or member","required":true}]},
-                   {"type":1,"name":"top","description":"Best teams"}]},
+                   {"type":1,"name":"top","description":"Best teams","options":[{"type":4,"name":"page","description":"Page number","min_value":1}]}]},
                  {"name":"stats","description":"Show a player's stats","options":[{"type":3,"name":"player","description":"Minecraft name","required":true}]},
                  {"name":"server","description":"Minecraft server","options":[
                    {"type":1,"name":"health","description":"TPS, MSPT, RAM and uptime"},
@@ -278,6 +278,7 @@ public class DiscordBot {
                 String id = data.get("custom_id").getAsString();
                 String[] parts = id.split(":"); // lb:<sort>[:<page>[:prev|next]]  or  tl:<page>:prev|next
                 if (parts[0].equals("lb")) reply = leaderboard(parts[1], parts.length > 2 ? Integer.parseInt(parts[2]) : 0);
+                else if (parts[0].equals("tt")) reply = teamTop(Integer.parseInt(parts[1]));
                 else if (parts[0].equals("tl")) reply = teamList(Integer.parseInt(parts[1]));
                 else return;
                 // edit the same message; an error goes only to the person who clicked
@@ -312,7 +313,7 @@ public class DiscordBot {
         int page = Integer.parseInt(args.getOrDefault("page", "1")) - 1;
         return switch (command) {
             case "stats" -> stats(args.get("player"));
-            case "team" -> sub.equals("top") ? teamTop() : teamInfo(args.get("name"));
+            case "team" -> sub.equals("top") ? teamTop(page) : teamInfo(args.get("name"));
             case "server" -> sub.equals("online") ? online() : health();
             case "lb" -> leaderboard(args.getOrDefault("sort", "elo"), page);
             case "teamlist" -> teamList(page);
@@ -327,10 +328,10 @@ public class DiscordBot {
             return card("stats", md(str(p, "name")), head(str(p, "name"), str(p, "skin")), List.of(
                     "**Rank** " + code(str(p, "rank")) + "  ·  **Elo** " + code(str(p, "elo")),
                     SEP,
-                    "### Combat\n" + diff("+ Kills    " + str(p, "kills"), "- Deaths   " + str(p, "deaths"), "! K/D      " + str(p, "kd")),
+                    "### " + emoji("kills") + " Combat\n" + diff("+ Kills    " + str(p, "kills"), "- Deaths   " + str(p, "deaths"), "! K/D      " + str(p, "kd")),
                     SEP,
-                    "### Activity\n> **Blocks mined** " + code(str(p, "blocks_mined"))
-                            + "\n> **Playtime** " + code(time(p.get("playtime_seconds").getAsLong()))));
+                    "### " + emoji("playtime") + " Activity\n**Blocks mined** " + code(str(p, "blocks_mined"))
+                            + "\n**Playtime** " + code(time(p.get("playtime_seconds").getAsLong()))));
         }
         return fail("No stats for " + md(name) + " yet.");
     }
@@ -345,7 +346,7 @@ public class DiscordBot {
             for (JsonElement m : t.getAsJsonArray("members")) {
                 if (!m.isJsonObject() || !m.getAsJsonObject().has("name")) continue;
                 String n = str(m.getAsJsonObject(), "name");
-                members.add(md(n));
+                members.add(presence(m.getAsJsonObject()) + " " + md(n));
                 isMember |= n.equalsIgnoreCase(query);
             }
             if (!isMember && !str(t, "name").equalsIgnoreCase(query) && !str(t, "tag").equalsIgnoreCase(query)) continue;
@@ -353,16 +354,27 @@ public class DiscordBot {
             return card("team", md(str(t, "name")), head(owner, "-"), List.of(
                     "**Owner** " + emoji("owner") + " " + code(owner) + "\n**Position** " + code("#" + str(t, "position")),
                     SEP,
-                    "### Ranking\n> **Score** " + code(str(t, "score")) + "  ·  **Level** " + code(str(t, "level"))
-                            + "\n> **Playtime** " + code(time(t.get("playtime_seconds").getAsLong())),
+                    "### " + emoji("trophy") + " Ranking\n**Score** " + code(str(t, "score")) + "  ·  **Level** " + code(str(t, "level"))
+                            + "\n**Playtime** " + code(time(t.get("playtime_seconds").getAsLong())),
                     SEP,
-                    "### Combat\n" + diff("+ Kills    " + str(t, "kills"), "- Deaths   " + str(t, "deaths"), "! K/D      " + str(t, "kd")),
+                    "### " + emoji("kills") + " Combat\n" + diff("+ Kills    " + str(t, "kills"), "- Deaths   " + str(t, "deaths"), "! K/D      " + str(t, "kd")),
                     SEP,
-                    "### Members\n" + (members.isEmpty() ? str(t, "member_count")
-                            : members.stream().limit(30).map(n -> emoji("player") + " " + n).collect(java.util.stream.Collectors.joining("  "))
+                    "### " + emoji("player") + " Members " + code(size(t)) + "\n" + (members.isEmpty() ? str(t, "member_count")
+                            : members.stream().limit(30).collect(java.util.stream.Collectors.joining("  "))
                                     + (members.size() > 30 ? "  +" + (members.size() - 30) + " more" : ""))));
         }
         return fail("No team found for " + md(query) + ".");
+    }
+
+    /** Green plus for a member who is online, red minus for one who is offline. */
+    private String presence(JsonObject member) {
+        return emoji(member.has("online") && member.get("online").getAsBoolean() ? "joined" : "left");
+    }
+
+    /** "members / limit", or only the member count when Teams reports no limit. */
+    private static String size(JsonObject team) {
+        String limit = str(team, "limit");
+        return str(team, "member_count") + (limit.equals("-") || limit.equals("0") ? "" : "/" + limit);
     }
 
     private static String owner(JsonObject team) {
@@ -381,16 +393,19 @@ public class DiscordBot {
         return id.equals("-") ? "" : "https://mc-heads.net/avatar/" + URLEncoder.encode(id, StandardCharsets.UTF_8) + "/128";
     }
 
-    private JsonObject teamTop() throws Exception {
-        JsonObject json = local("/api/teams?limit=5");
+    private JsonObject teamTop(int page) throws Exception {
+        JsonObject json = local("/api/teams");
         if (!json.has("teams") || (json.has("available") && !json.get("available").getAsBoolean())) return fail("Team data is not available.");
         List<String> blocks = new ArrayList<>();
         String first = "";
-        for (JsonElement e : json.getAsJsonArray("teams")) {
-            JsonObject t = e.getAsJsonObject();
+        JsonArray teams = json.getAsJsonArray("teams");
+        int pages = pageCount(teams.size(), TOP_PAGE_SIZE);
+        page = Math.max(0, Math.min(page, pages - 1));
+        for (int n = page * TOP_PAGE_SIZE; n < Math.min(teams.size(), (page + 1) * TOP_PAGE_SIZE); n++) {
+            JsonObject t = teams.get(n).getAsJsonObject();
             List<String> members = new ArrayList<>();
             for (JsonElement m : t.getAsJsonArray("members")) {
-                if (m.isJsonObject() && m.getAsJsonObject().has("name")) members.add(emoji("player") + " " + md(str(m.getAsJsonObject(), "name")));
+                if (m.isJsonObject() && m.getAsJsonObject().has("name")) members.add(presence(m.getAsJsonObject()) + " " + md(str(m.getAsJsonObject(), "name")));
             }
             String list = members.isEmpty() ? str(t, "member_count")
                     : String.join("  ", members.subList(0, Math.min(5, members.size())))
@@ -401,14 +416,16 @@ public class DiscordBot {
             String mark = emoji(rank == 1 ? "first" : rank == 2 ? "second" : rank == 3 ? "third" : "team");
             blocks.add("### " + mark + " | #" + rank + " " + md(str(t, "name"))
                     + "\n**Owner** " + emoji("owner") + " " + code(owner(t)) + "  ·  **Score** " + code(str(t, "score")) + "  ·  **Level** " + code(str(t, "level"))
-                    + "\n> **Kills** " + str(t, "kills") + "  ·  **Deaths** " + str(t, "deaths") + "  ·  **K/D** " + str(t, "kd")
-                    + "\n> **Playtime** " + time(t.get("playtime_seconds").getAsLong())
-                    + "\n" + list);
+                    + "\n**Kills** " + str(t, "kills") + "  ·  **Deaths** " + str(t, "deaths") + "  ·  **K/D** " + str(t, "kd")
+                    + "\n**Playtime** " + time(t.get("playtime_seconds").getAsLong())
+                    + "\n**Members** " + code(size(t)) + "\n" + list);
         }
-        return card("trophy", "Top teams", first, blocks.isEmpty() ? List.of("> No teams yet.") : blocks);
+        JsonObject data = card("trophy", "Top teams", first, blocks.isEmpty() ? List.of("No teams yet.") : blocks);
+        addRow(data, pageButtons("tt", page, pages));
+        return data;
     }
 
-    private static final int LB_PAGE_SIZE = 20, TEAM_PAGE_SIZE = 15;
+    private static final int LB_PAGE_SIZE = 20, TEAM_PAGE_SIZE = 15, TOP_PAGE_SIZE = 5;
 
     private JsonObject teamList(int page) throws Exception {
         JsonObject json = local("/api/teams");
@@ -421,7 +438,7 @@ public class DiscordBot {
             JsonObject t = teams.get(n).getAsJsonObject();
             rows.add(code("#" + (n + 1)) + "  **" + md(str(t, "name")) + "**  ·  " + str(t, "member_count") + " members");
         }
-        JsonObject data = card("team", "Teams · " + teams.size(), rows.isEmpty() ? List.of("> No teams yet.") : rows);
+        JsonObject data = card("team", "Teams · " + teams.size(), rows.isEmpty() ? List.of("No teams yet.") : rows);
         addRow(data, pageButtons("tl", page, pages));
         return data;
     }
@@ -466,7 +483,7 @@ public class DiscordBot {
             rows.add("```\n" + String.join("\n", table) + "\n```");
         }
         JsonObject data = card("trophy", "Leaderboard · " + (ranked ? "Ranked" : sort.equals("elo") ? "Elo" : sort.equals("kills") ? "Kills" : "Playtime"),
-                rows.isEmpty() ? List.of(ranked ? "> No ranked players yet." : "> No players yet.") : rows);
+                rows.isEmpty() ? List.of(ranked ? "No ranked players yet." : "No players yet.") : rows);
 
         JsonArray buttons = new JsonArray();
         List<String[]> tabs = new ArrayList<>(List.of(new String[]{"elo", "Elo"}, new String[]{"kills", "Kills"}, new String[]{"playtime", "Playtime"}));
@@ -534,7 +551,7 @@ public class DiscordBot {
             discord("POST", "/interactions/" + i.get("id").getAsString() + "/" + token + "/callback",
                     "{\"type\":5,\"data\":{\"flags\":64}}");
             String result;
-            if (!loadingEmojis.compareAndSet(false, true)) result = "> Already loading, please wait.";
+            if (!loadingEmojis.compareAndSet(false, true)) result = "Already loading, please wait.";
             else try {
                 loadAppEmojiNames(appId);
                 int added = 0, had = 0, failed = 0;
@@ -550,7 +567,7 @@ public class DiscordBot {
                     else failed++;
                 }
                 loadAppEmojiNames(appId);
-                result = "> Added: " + added + "\n> Already there: " + had + "\n> Failed: " + failed;
+                result = "Added: " + added + "\nAlready there: " + had + "\nFailed: " + failed;
             } finally {
                 loadingEmojis.set(false);
             }
@@ -566,11 +583,11 @@ public class DiscordBot {
         if (!json.has("current") || json.get("current").isJsonNull()) return fail("No health data yet.");
         JsonObject c = json.getAsJsonObject("current");
         return card("health", "Server health", List.of(
-                "### Performance\n> **TPS** " + code(str(c, "tps")) + "\n> **MSPT** " + code(str(c, "mspt") + " ms")
-                        + "\n> **CPU** " + code(str(c, "cpu_process") + "%") + "\n> **RAM** " + code(str(c, "ram_used_mb") + " / " + str(c, "ram_max_mb") + " MB"),
+                "### " + emoji("health") + " Performance\n**TPS** " + code(str(c, "tps")) + "\n**MSPT** " + code(str(c, "mspt") + " ms")
+                        + "\n**CPU** " + code(str(c, "cpu_process") + "%") + "\n**RAM** " + code(str(c, "ram_used_mb") + " / " + str(c, "ram_max_mb") + " MB"),
                 SEP,
-                "### World\n> **Players** " + code(str(c, "online") + " / " + str(c, "max_players"))
-                        + "\n> **Chunks** " + code(str(c, "chunks")) + "\n> **Entities** " + code(str(c, "entities")),
+                "### " + emoji("world") + " World\n**Players** " + code(str(c, "online") + " / " + str(c, "max_players"))
+                        + "\n**Chunks** " + code(str(c, "chunks")) + "\n**Entities** " + code(str(c, "entities")),
                 SEP,
                 "**Uptime** " + code(time(json.getAsJsonObject("server").get("uptime_seconds").getAsLong()))));
     }
@@ -578,9 +595,10 @@ public class DiscordBot {
     private JsonObject online() throws Exception {
         JsonObject json = local("/api/online");
         List<String> names = new ArrayList<>();
-        for (JsonElement p : json.getAsJsonArray("players")) names.add(str(p.getAsJsonObject(), "name"));
+        for (JsonElement p : json.getAsJsonArray("players")) names.add(emoji("joined") + " " + md(str(p.getAsJsonObject(), "name")));
         return card("online", "Online · " + str(json, "online") + " / " + str(json, "max"),
-                List.of(names.isEmpty() ? "> Nobody is online." : "```\n" + String.join("\n", names) + "\n```"));
+                List.of(names.isEmpty() ? "Nobody is online." : String.join("\n", names.subList(0, Math.min(60, names.size())))
+                        + (names.size() > 60 ? "\n+" + (names.size() - 60) + " more" : "")));
     }
 
     // ---------------------------------------------------------------- layout
@@ -590,7 +608,7 @@ public class DiscordBot {
         ConfigurationSection s = plugin.getConfig().getConfigurationSection("discord.emojis");
         String value = s == null ? "" : s.getString(key, "");
         if (value.isEmpty()) value = "app:1000108" + switch (key) {
-            case "stats" -> "506";
+            case "stats" -> "503";
             case "team" -> "546";
             case "health" -> "557";
             case "online", "player" -> "516";
@@ -603,6 +621,9 @@ public class DiscordBot {
             case "playtime" -> "509";
             case "first" -> "554";
             case "second" -> "555";
+            case "joined" -> "511";
+            case "left" -> "512";
+            case "world" -> "551";
             case "next" -> "583";
             case "previous" -> "584";
             default -> "556";
@@ -611,7 +632,7 @@ public class DiscordBot {
         String found = appEmojis.get(value.substring(4));
         if (found != null) return found;
         return switch (key) {
-            case "stats" -> "📊";
+            case "stats" -> "🌸";
             case "team" -> "🛡️";
             case "health" -> "🩺";
             case "online" -> "🌐";
@@ -625,6 +646,9 @@ public class DiscordBot {
             case "playtime" -> "🕒";
             case "first" -> "🥇";
             case "second" -> "🥈";
+            case "joined" -> "🟢";
+            case "left" -> "🔴";
+            case "world" -> "🌍";
             case "next" -> "▶️";
             case "previous" -> "◀️";
             default -> "🥉";
@@ -669,8 +693,6 @@ public class DiscordBot {
 
         JsonObject box = new JsonObject();
         box.addProperty("type", 17);
-        String color = plugin.getConfig().getString("discord.color", "#2b2d31");
-        if (color.matches("#[0-9a-fA-F]{6}")) box.addProperty("accent_color", Integer.parseInt(color.substring(1), 16));
         box.add("components", parts);
 
         JsonArray components = new JsonArray();
@@ -685,7 +707,7 @@ public class DiscordBot {
     }
 
     private JsonObject fail(String message) {
-        JsonObject data = card("error", "Not possible", List.of("> " + message));
+        JsonObject data = card("error", "Not possible", List.of("" + message));
         data.addProperty("flags", 32768 | 64); // only the sender sees it
         return data;
     }
