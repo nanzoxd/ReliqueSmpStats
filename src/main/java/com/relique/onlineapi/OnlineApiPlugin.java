@@ -24,6 +24,8 @@ public class OnlineApiPlugin extends JavaPlugin {
     private RecipesService recipes;
     private HttpServer localServer;      // private 127.0.0.1 copy of the API, used by WebsiteSync
     private WebsiteSync sync;
+    private HttpServer discordServer;    // private 127.0.0.1 API for the Discord bots
+    private final java.util.List<com.relique.onlineapi.discord.DiscordBot> bots = new java.util.ArrayList<>();
     private com.relique.onlineapi.dialog.RankedLookup rankedLookup; // null when ranked.enabled is false
     private com.relique.onlineapi.dialog.PromotionTitle promotion;
 
@@ -74,6 +76,7 @@ public class OnlineApiPlugin extends JavaPlugin {
         recipes.start();
         sync = new WebsiteSync(this);
         startSync();
+        startDiscord();
         scheduleAutosave();
     }
 
@@ -97,6 +100,7 @@ public class OnlineApiPlugin extends JavaPlugin {
         startHttpServer();
         recipes.start();
         startSync();
+        startDiscord();
         scheduleAutosave();
     }
 
@@ -119,7 +123,45 @@ public class OnlineApiPlugin extends JavaPlugin {
         }
     }
 
+    /** Starts one bot per token in discord.tokens. */
+    private void startDiscord() {
+        if (!getConfig().getBoolean("discord.enabled", false)) return;
+        java.util.List<String> tokens = getConfig().getStringList("discord.tokens").stream()
+                .map(String::trim).filter(t -> !t.isEmpty()).distinct().toList();
+        if (tokens.isEmpty()) {
+            getLogger().warning("discord.enabled is true but discord.tokens is empty.");
+            return;
+        }
+        String apiKey = getConfig().getString("api-key", "");
+        try {
+            discordServer = HttpServer.create(new InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 0);
+            registerContexts(discordServer, apiKey);
+            discordServer.start();
+        } catch (IOException e) {
+            getLogger().severe("Discord bots could not start their private API: " + e.getMessage());
+            return;
+        }
+        String host = discordServer.getAddress().getAddress().getHostAddress();
+        if (host.contains(":")) host = "[" + host + "]";
+        String base = "http://" + host + ":" + discordServer.getAddress().getPort();
+        for (String token : tokens) {
+            var bot = new com.relique.onlineapi.discord.DiscordBot(this, token, "bot " + (bots.size() + 1), base, apiKey);
+            bots.add(bot);
+            bot.start();
+        }
+    }
+
+    private void stopDiscord() {
+        bots.forEach(com.relique.onlineapi.discord.DiscordBot::stop);
+        bots.clear();
+        if (discordServer != null) {
+            discordServer.stop(0);
+            discordServer = null;
+        }
+    }
+
     private void stopHttpServer() {
+        stopDiscord();
         if (sync != null) sync.stop();
         if (localServer != null) {
             localServer.stop(0);

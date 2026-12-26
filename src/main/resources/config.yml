@@ -149,3 +149,40 @@ website-sync:
   token: ""
   # How often live data (players online, stats) is sent. Health graphs are sent less often.
   interval-seconds: 30
+
+# ---------------------------------------------------------------------------------------------
+# DISCORD BOT  (/team info, /team top, /stats, /server health, /server online, /lb, /teamlist, /loademojis)
+# Use a NEW bot application, not the one your other bot runs on. Invite it with the scopes
+# "bot" and "applications.commands". No privileged intents needed.
+# Apply changes with /rapi reload. Never upload a config with a real token to GitHub.
+# ---------------------------------------------------------------------------------------------
+discord:
+  enabled: false
+  tokens:
+    - ""            # add more lines for more bots
+  guild-id: ""      # optional: your server ID, makes commands show up instantly
+  color: "#2b2d31"
+  footer: "Relique"
+  # Each emoji can be:
+  #   normal emoji   "📊"
+  #   server emoji   "<:name:123456789012345678>"   (from any server the bot has joined)
+  #   animated       "<a:name:123456789012345678>"
+  #   bot app emoji  "app:name"                     (Developer Portal > Emojis)
+  # Leave "" to use the default.
+  emojis:
+    stats: ""
+    team: ""
+    health: ""
+    online: ""
+    player: ""
+    trophy: ""
+    error: ""
+    done: ""
+    elo: ""
+    kills: ""
+    playtime: ""
+    first: ""
+    second: ""
+    third: ""
+    next: ""
+    previous: ""
