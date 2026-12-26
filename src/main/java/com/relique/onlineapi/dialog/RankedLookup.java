@@ -102,6 +102,12 @@ public final class RankedLookup {
                 lastWarning = null;
                 return;
             }
+            if (com.relique.onlineapi.PluginDetector.isNotmyaltRankedSMP(rs)) {
+                readNotmyalt(folder, out);
+                publish(out);
+                lastWarning = null;
+                return;
+            }
             FileConfiguration cfg = YamlConfiguration.loadConfiguration(new File(folder, "config.yml"));
             int total = totalRanks(folder, cfg);
             String type = cfg.getString("database.type", "sqlite").toLowerCase(Locale.ROOT);
@@ -165,6 +171,25 @@ public final class RankedLookup {
         for (String key : sec.getKeys(false)) {
             int rank = sec.getInt(key, 0);
             if (rank < 1 || rank > total) continue;
+            try {
+                UUID id = UUID.fromString(key.trim());
+                String name = null;
+                try { name = Bukkit.getOfflinePlayer(id).getName(); } catch (Throwable ignored) { /* unknown */ }
+                out.put(id, new Entry(id, name == null ? "Unknown" : name, rank, since));
+            } catch (IllegalArgumentException ignored) { /* not a uuid key */ }
+        }
+    }
+
+    /** notmyalt's RankedSMP: plugins/RankedSMP/ranks.yml holds "players: <uuid>: <rank>", ranks 1-40. */
+    private void readNotmyalt(File folder, Map<UUID, Entry> out) {
+        File data = new File(folder, "ranks.yml");
+        if (!data.isFile()) return;
+        ConfigurationSection sec = YamlConfiguration.loadConfiguration(data).getConfigurationSection("players");
+        if (sec == null) return;
+        long since = data.lastModified();
+        for (String key : sec.getKeys(false)) {
+            int rank = sec.getInt(key, 0);
+            if (rank < 1 || rank > 40) continue;
             try {
                 UUID id = UUID.fromString(key.trim());
                 String name = null;
