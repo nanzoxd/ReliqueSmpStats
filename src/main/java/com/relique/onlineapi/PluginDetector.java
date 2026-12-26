@@ -19,6 +19,9 @@ public final class PluginDetector {
     /** Main class of Lusik21556's RankedSMP (numbered ranks kept in data/ranks.yml). */
     private static final String LUSIK_MAIN = "me.Lusik21556.RankedSMP";
 
+    /** Main class of notmyalt's RankedSMP (ranks 1-40 kept in ranks.yml). */
+    private static final String NOTMYALT_MAIN = "me.notmyalt.rankedsmp.RankedSMP";
+
     private static final String[] RANKED_CANDIDATES = {"RankedSMPX", "RankedSMP"};
     private static final String[] OTHERS = {"SkinsRestorer", "PlaceholderAPI", "TAB", "Teams", "NgaRecipes"};
 
@@ -27,6 +30,11 @@ public final class PluginDetector {
     /** True when this is Lusik21556's RankedSMP (the one with data/ranks.yml and no database). */
     public static boolean isLusikRankedSMP(Plugin p) {
         return p != null && LUSIK_MAIN.equals(p.getDescription().getMain());
+    }
+
+    /** True when this is notmyalt's RankedSMP. */
+    public static boolean isNotmyaltRankedSMP(Plugin p) {
+        return p != null && NOTMYALT_MAIN.equals(p.getDescription().getMain());
     }
 
     /**
@@ -67,6 +75,7 @@ public final class PluginDetector {
                 int n = lusikRankCount(rp);
                 extra = n > 0 ? ", " + n + " ranks, reads data/ranks.yml" : ", reads data/ranks.yml";
             }
+            if (isNotmyaltRankedSMP(rp)) extra = ", reads ranks.yml";
             out.add("Ranked plugin: " + ranked + " " + rp.getDescription().getVersion()
                     + (rp.isEnabled() ? "" : " (disabled)") + extra);
         }
