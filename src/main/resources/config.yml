@@ -1,7 +1,7 @@
 # Port the mini HTTP API listens on. Make sure this port is open/forwarded
 # on your host, and NOT the same as your Minecraft server port.
-# 8766 = the allocation on helixcloud (ancientsmp.helixcloud.online:8766).
-# The website (Vercel) proxies /relique/* to http://ancientsmp.helixcloud.online:8766
+# Set this to a port your host has allocated to you.
+# The website (Vercel) proxies /relique/* to http://your-server-address:port
 port: 8766
 
 # Optional. If set, requests must include header:  X-Api-Key: <this value>
@@ -157,11 +157,10 @@ website-sync:
 # Apply changes with /rapi reload. Never upload a config with a real token to GitHub.
 # ---------------------------------------------------------------------------------------------
 discord:
-  enabled: false
+  enabled: true
   tokens:
     - ""            # add more lines for more bots
   guild-id: ""      # optional: your server ID, makes commands show up instantly
-  color: "#2b2d31"
   footer: "Relique"
   # Each emoji can be:
   #   normal emoji   "📊"
@@ -186,3 +185,6 @@ discord:
     third: ""
     next: ""
     previous: ""
+    joined: ""
+    left: ""
+    world: ""
